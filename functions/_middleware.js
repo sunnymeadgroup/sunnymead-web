@@ -1,5 +1,5 @@
 // Render current package prices before the homepage reaches the browser.
-import { DEFAULT_PRICING, validPricing } from "./api/[[path]].js";
+import { DEFAULT_PRICING, validPricing } from "../src/features/pricing/model.js";
 
 export async function onRequest(context) {
   const pathname = new URL(context.request.url).pathname;
