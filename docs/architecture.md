@@ -1,49 +1,51 @@
 # sunnymead-web architecture
 
-## Responsibilities
+## Design
 
-Cloudflare Pages functions/ remains the routing adapter. src/features/pricing/model.js owns public pricing defaults and validation; functions/_middleware.js imports that model directly, without importing the API handler. admin/ owns bookkeeping and site management UI. Keep private invoice logic separate from public pricing.
+Authentication, public pricing, project records, trading names, bookkeeping and invoices.
 
-## Directory conventions
+The existing platform and deployment entry points are retained. Responsibilities are split into page presentation, browser feature controllers, request routing, business rules, storage and provider integrations. Plain ES modules and functions are preferred to frameworks or speculative service layers.
 
-- HTML: page structure and semantic content.
-- styles/: visual layout, themes and responsive rules.
-- scripts/: browser interaction. Preserve classic script order and scope during extraction; do not silently convert to ES modules.
-- src/features/<feature>/: feature-owned rules, models and services when a server/application feature needs them.
-- src/shared/: small, genuinely shared helpers.
-- integrations and data repositories: isolate external calls and persistence from UI and pure rules as those areas are changed.
-- docs/: architecture and maintenance guidance; AGENTS.md defines contributor requirements.
-
-Only directories with actual responsibilities should exist. Static sites do not need server/service layers.
-
-## Modules introduced in this change
-
-- `styles/index.css`
-- `scripts/index.js`
-- `styles/privacy.css`
-- `styles/terms.css`
-- `admin/styles/index.css`
-- `admin/scripts/index.js`
-- `admin/styles/invoice.css`
-- `admin/scripts/invoice.js`
-- `src/features/pricing/model.js`
-
-## Interfaces and dependencies
-
-Keep existing entry points and URLs stable. UI calls the existing API; feature services own business decisions; repository/integration adapters perform I/O. Shared helpers must not import features. Configuration is supplied to the owning runtime, and secrets never belong in public assets. Existing compatibility facades retain imports while callers migrate incrementally.
-
-Extracted styles and scripts load from the original HTML positions. CSS relative image URLs are adjusted for the new styles/ directory.
-
-## Verification
+## Directory map
 
 ```text
-Run node --test tests/*.test.mjs. Run node --test tests/*.test.mjs. Check changed JavaScript syntax with node --check; preview the site through its existing hosting/runtime and check navigation, forms and responsive layout.
+functions/                  Pages adapters and homepage pricing middleware
+src/features/auth/          Session checks and authentication routes
+src/features/books/         Book models, KV storage and bookkeeping actions
+src/features/invoices/      Invoice creation, reversal and ledger coordination
+src/features/projects/      Project numbering, public projection and uptime checks
+src/features/pricing/       Public package validation and pricing routes
+src/features/ventures/      Trading-name registry and isolated storage adapter
+src/integrations/google/    Google token verification and key cache
+src/shared/                 HTTP, input validation and calendar helpers
+admin/scripts/features/     Admin views, form workflows and bookkeeping calculations
+admin/scripts/services/     Admin API client
+admin/scripts/shared/       Forms and display helpers
+styles/, admin/styles/      Page presentation
+scripts/                    Public website interaction
+tests/                      API behaviour and architecture regression checks
 ```
 
-This migration checked extracted source fidelity and JavaScript syntax. Existing application tests are used where available. Browser end-to-end, provider integrations and hardware operation still require their normal environment; syntax checks alone do not prove those flows.
+## Contracts and ownership
 
-## Incremental migration plan
+The Pages adapter preserves public pricing/projects before authentication, then applies login and same-origin checks before dispatching private feature actions. Every trading name is mapped to its existing KV key. Invoice and ledger updates still share one audited save operation. Admin scripts now use native ES modules; no bundler or framework is required. The separate invoice document keeps its focused existing renderer.
 
-This is the first architecture migration, not a claim that every legacy module is fully decomposed. Next, split remaining large orchestration files by feature behind explicit interfaces, add behaviour coverage for the affected paths, and migrate one feature per review. Keep generated UI assembly until its shared browser state can be replaced with tested interfaces.
+Server features export named functions and accept their runtime/request context explicitly. Browser features expose named controller methods and receive a documented context of getters, setters and callbacks at the composition point. Getters preserve current state during async operations; mutable state is not copied into stale snapshots. A feature must not import its application entry point. Shared helpers must not depend on features. No new global browser namespace or circular module import is required.
 
-Before substantial code, propose boundaries and directory changes. Refactor by responsibility as complexity grows; keep documentation current. Prefer plain functions and existing platform conventions over new frameworks.
+functions/api/[[path]].js and the browser entry compose features and retain event wiring. Event callbacks may call other features through the supplied interface; imports remain one-way. Existing focused modules are retained when splitting them further would add indirection without a new responsibility.
+
+## Developing a feature
+
+1. Propose its responsibility, public functions and directory changes before substantial implementation.
+2. Put rules and validation beside the feature; keep DOM access in browser controllers and SQL/provider calls in storage/integration modules.
+3. Inject dependencies needed by isolated tests. Keep URLs, stored formats and access checks stable unless a behaviour change is explicitly requested.
+4. Add behaviour coverage at the feature boundary and run the suite below.
+5. Review import direction, feature size and duplicated rules. Extract a shared helper only for proven reuse. Update this map when ownership changes.
+
+## Verification and deployment
+
+Run `node --test tests/*.test.mjs`. Architecture tests check local imports and reject dependency cycles. Behaviour tests cover affected access/data boundaries; browser preview checks cover the refactored controllers. Hardware and live Google-provider side effects are not exercised by local tests.
+
+Build with the existing Cloudflare tooling before production deployment. Deploy only this repository's checked revision and verify its live health/sign-in page and newly served module assets. No schema migration or new secret is required by this refactor.
+
+Maintainability is an ongoing constraint: new work must follow these boundaries rather than accumulating unrelated logic in the entry files.
